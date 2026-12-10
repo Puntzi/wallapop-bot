@@ -1,107 +1,169 @@
-# 🤖 Wallapop Bot
+<!-- prettier-ignore -->
+<div align="center">
 
-[![License](https://img.shields.io/badge/license-GPLv3-blue.svg)](LICENSE)
-[![Python 3.13](https://img.shields.io/badge/python-3.13-blue.svg)](https://www.python.org/downloads/)
-[![Docker](https://img.shields.io/badge/docker-amd64%20%7C%20arm64-0db7ed.svg)](https://www.docker.com/)
+# Wallapop Bot
 
-Bot de Telegram que vigila tus búsquedas de Wallapop y te avisa de anuncios nuevos y bajadas de precio, con información del vendedor.
+*Bot de Telegram que vigila tus búsquedas de Wallapop y te avisa de anuncios nuevos y bajadas de precio*
 
-## ✨ Características
+[![Build Status](https://img.shields.io/github/actions/workflow/status/Puntzi/wallapop-bot/ci.yml?branch=main&style=flat-square&label=CI)](https://github.com/Puntzi/wallapop-bot/actions/workflows/ci.yml)
+[![Python](https://img.shields.io/badge/python-3.13-3776AB?style=flat-square&logo=python&logoColor=white)](https://www.python.org/)
+[![aiogram](https://img.shields.io/badge/aiogram-3.x-26A5E4?style=flat-square&logo=telegram&logoColor=white)](https://docs.aiogram.dev/)
+[![Docker](https://img.shields.io/badge/docker-amd64%20%7C%20arm64-2496ED?style=flat-square&logo=docker&logoColor=white)](Dockerfile)
+[![License](https://img.shields.io/badge/license-GPL--3.0-blue?style=flat-square)](LICENSE)
 
-- 🔍 **Filtrado en títulos**: todas las palabras clave deben aparecer en el título (sin distinguir mayúsculas ni tildes).
-- 📂 **Búsquedas por categoría**, con o sin palabras clave.
-- 💰 **Rangos de precio**: predefinidos, personalizados o sin límite.
-- 🔔 **Avisos** de anuncios nuevos y **bajadas de precio**, con historial (`120,00 € < 150,00 €`) y **foto** del anuncio.
-- 🤫 **Primer ciclo silencioso**: al crear una búsqueda, los anuncios que ya existen se registran sin avisar.
-- 👤 **Vendedor**: valoración media, número de reseñas y perfil destacado 🌟 (consultado solo cuando hay aviso, con caché).
-- ⏸️ **Pausar/reanudar** o borrar búsquedas desde `/list`.
-- 🐳 Docker multi-arch (Raspberry Pi), healthcheck real y cierre limpio con `SIGTERM`.
+⭐ Si te resulta útil, dale una estrella en GitHub.
 
-## 🚀 Instalación con Docker
+[Características](#características) • [Empezar](#empezar) • [Configuración](#configuración) • [Uso](#uso) • [Actualizar desde v1](#actualizar-desde-v1) • [Desarrollo](#desarrollo)
+
+</div>
+
+Crea búsquedas desde Telegram con palabras clave, rango de precio y categoría. Cada pocos minutos el bot consulta la API de Wallapop y te manda un mensaje con foto, precio y valoración del vendedor cuando aparece algo nuevo o cuando un anuncio que ya viste baja de precio. Está pensado para funcionar en una Raspberry Pi con 256 MB de RAM.
+
+## Características
+
+- **Filtrado por título**: todas las palabras clave tienen que aparecer en el título. No distingue mayúsculas ni, por defecto, tildes.
+- **Búsquedas por categoría**, con o sin palabras clave.
+- **Avisos de bajadas de precio**, con historial (`120,00 € < 150,00 €`).
+- **Información del vendedor**: valoración media, número de reseñas y si es perfil destacado. Solo se consulta cuando hay que avisar, y se guarda en caché.
+- **Interfaz con botones**: un asistente paso a paso, búsqueda rápida por categoría y un listado desde el que pausar, reanudar o borrar cada búsqueda.
+- **Primer ciclo silencioso**: al crear una búsqueda, los anuncios que ya existen se registran sin avisarte.
+- **Preparado para producción**: SQLite en modo WAL, reintentos con backoff ante errores de Wallapop y de Telegram, healthcheck real, cierre limpio con `SIGTERM` y logs en stdout y en archivo rotativo.
+
+## Empezar
+
+Necesitas [Docker](https://docs.docker.com/get-docker/) con Compose y un token de bot de [@BotFather](https://t.me/botfather).
 
 ```bash
 git clone https://github.com/Puntzi/wallapop-bot.git
 cd wallapop-bot
-cp .env.example .env       # y pon tu BOT_TOKEN de @BotFather
+cp .env.example .env        # pon tu BOT_TOKEN
 docker compose up -d --build
 docker compose logs -f wallbot
 ```
 
-## ⚙️ Variables de entorno
+Abre el chat con tu bot y escribe `/start`.
+
+> [!TIP]
+> La imagen se construye para `amd64` y `arm64`, así que el mismo `docker compose up` funciona en un PC y en una Raspberry Pi 4/5.
+
+## Configuración
+
+Todo se configura con variables de entorno, en `.env` o en `docker-compose.yml`. Solo `BOT_TOKEN` es obligatoria.
 
 | Variable | Por defecto | Descripción |
 |---|---|---|
-| `BOT_TOKEN` | — (obligatoria) | Token del bot de Telegram |
-| `PROFILE` | — | Si está definida, las rutas por defecto son `/app/data` y `/app/logs` (si no, `/data` y `/logs`) |
-| `DB_DIR` | `/app/data` | Carpeta de `db.sqlite` |
-| `LOG_DIR` | `/app/logs` | Carpeta de `wallbot.log` (rotativo; además siempre se loguea a stdout) |
+| `BOT_TOKEN` | — | Token del bot de Telegram |
 | `POLL_INTERVAL_SECONDS` | `300` | Segundos entre ciclos de búsqueda (mínimo 30) |
-| `LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING`... |
+| `NORMALIZE_ACCENTS` | `true` | Con `false`, «camara» deja de coincidir con «Cámara» |
+| `MAX_SEARCHES_PER_CHAT` | `20` | Número máximo de búsquedas por chat |
+| `ITEM_RETENTION_DAYS` | `30` | Los anuncios que no se ven en este tiempo se borran de la BD |
 | `HTTP_TIMEOUT` | `15` | Timeout de las peticiones a Wallapop, en segundos |
-| `NORMALIZE_ACCENTS` | `true` | `false` para que «camara» no coincida con «Cámara» |
-| `ITEM_RETENTION_DAYS` | `30` | Se olvidan los anuncios no vistos en estos días |
-| `MAX_SEARCHES_PER_CHAT` | `20` | Límite de búsquedas por chat |
-| `HEARTBEAT_FILE` | `/tmp/wallapop-bot.heartbeat` | Archivo que el healthcheck vigila |
+| `LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING`… |
+| `DB_DIR` | `/app/data` | Carpeta de `db.sqlite` |
+| `LOG_DIR` | `/app/logs` | Carpeta de `wallbot.log` |
+| `PROFILE` | `docker` en la imagen | Sin definir, las rutas por defecto pasan a ser `/data` y `/logs`, como en la v1 |
+| `HEARTBEAT_FILE` | `/tmp/wallapop-bot.heartbeat` | Archivo que vigila el healthcheck |
 
-## 💬 Uso
+## Uso
 
-IDs de categoría útiles: `24200` Tecnología (móviles, informática, consolas), `100` Coches, `14000` Motos, `12800` Motor y accesorios, `12467` Hogar, `12465` Moda, `12463` Libros y música, `12579` Deporte, `17000` Bicicletas, `12461` Niños y bebés.
+### Menú
 
+`/start` abre el menú principal:
+
+- **Añadir búsqueda**: palabras clave → rango de precio → categoría opcional.
+- **Categorías**: búsqueda rápida sin palabras clave (categoría → precio).
+- **Mis búsquedas**: listado con su ID y botones para pausar, reanudar o borrar.
+
+### Comandos
 
 | Comando | Alias | Descripción |
 |---|---|---|
 | `/start` | `/s` | Menú principal |
 | `/help` | `/h` | Ayuda |
-| `/add producto,min-max,categoría` | `/a`, `/añadir`, `/append` | Añadir búsqueda |
-| `/list` | `/l`, `/listar` | Ver búsquedas con su ID, pausar, reanudar o borrar |
-| `/del ID` o `/del producto` | `/d`, `/borrar` | Borrar búsqueda |
+| `/add producto,min-max,categoría` | `/a`, `/añadir` | Añade una búsqueda |
+| `/list` | `/l`, `/listar` | Muestra tus búsquedas con su ID |
+| `/del ID` o `/del producto` | `/d`, `/borrar` | Borra una búsqueda |
 
-Formato del precio: `100-500` (entre), `200-` (desde), `-300` o `300` (hasta).
+El precio admite `100-500` (entre), `200-` (desde) y `-300` o `300` (hasta). El precio y la categoría son opcionales:
 
-```
+```text
 /add nintendo switch,150-250
 /add bicicleta,-300,17000
-/add ,0-50,24200        ← solo categoría (Tecnología), sin palabras clave
+/add ,0-50,24200
 ```
 
-En el menú: **➕ Añadir búsqueda** (palabras → precio → categoría opcional), **📋 Mis búsquedas**, **📂 Categorías** (búsqueda rápida: categoría → precio) y **❓ Ayuda**.
+La última búsqueda no tiene palabras clave: avisa de cualquier anuncio de Tecnología por menos de 50 €.
 
-## 🔄 Actualizar desde la v1.0.x
+### Categorías
 
-La base de datos `db.sqlite` existente se migra sola al arrancar (y solo una vez):
+| ID | Categoría | ID | Categoría |
+|---|---|---|---|
+| `24200` | Tecnología (móviles, informática, consolas) | `12465` | Moda |
+| `100` | Coches | `12463` | Libros y música |
+| `14000` | Motos | `12579` | Deporte |
+| `12800` | Motor y accesorios | `17000` | Bicicletas |
+| `12467` | Hogar | `12461` | Niños y bebés |
 
-- Las búsquedas activas conservan su configuración y reciben un ID; las borradas (`active=0`) se descartan.
-- Las búsquedas rápidas de categoría de la v1 (que exigían «móviles», «motor»... en el título) pasan a ser búsquedas sin palabras clave.
-- Las categorías se corrigen: la v1 enviaba `category_ids`, que la API ignora, y usaba IDs que no existen (24103 «Móviles», 12543 «Consolas») o que eran otra cosa (12800 «Informática» es *Motor y accesorios*). Ahora se usa `category_id`, una sola categoría por búsqueda.
-- Precios a `REAL` e historial de precios conservado.
+> [!NOTE]
+> La API de Wallapop solo filtra por una categoría a la vez, así que cada búsqueda admite como mucho una.
 
-Haz una copia de `data/db.sqlite` antes de actualizar por si acaso.
+## Actualizar desde v1
 
-## 🧑‍💻 Desarrollo
+La v2 es una reescritura completa (aiogram 3 async en lugar de pyTelegramBotAPI). La base de datos se migra sola al primer arranque, y solo una vez:
+
+- Las búsquedas activas conservan su configuración y reciben un ID. Las borradas en la v1 no se migran.
+- Se conservan los anuncios vistos y su historial de precios, así que no recibirás avisos repetidos.
+- Se corrigen las categorías. La v1 enviaba `category_ids`, un parámetro que la API ignora, y su menú usaba IDs que no existen. Las búsquedas rápidas antiguas pasan a ser búsquedas sin palabras clave en la categoría correcta.
+
+> [!IMPORTANT]
+> Antes de actualizar, haz una copia de `data/db.sqlite`. La v1 sigue disponible en el tag [`v1.0.7`](https://github.com/Puntzi/wallapop-bot/tree/v1.0.7).
+
+Hay un cambio de comportamiento: en `/add` un único precio (`/add ps5,300`) ahora significa *hasta* 300 €, igual que en el asistente.
+
+## Desarrollo
+
+Requiere Python 3.12 o superior.
 
 ```bash
 python -m venv .venv && source .venv/bin/activate
 pip install -e ".[dev]"
-pytest              # tests
-ruff check . && ruff format --check . && mypy
+
+pytest                                         # tests
+ruff check . && ruff format --check . && mypy  # lint y tipos (mypy en modo estricto)
+
 BOT_TOKEN=... DB_DIR=./data LOG_DIR=./logs python -m wallapop_bot
 ```
 
-```
+El CI ejecuta lo mismo en cada push y además construye la imagen Docker para `amd64` y `arm64`.
+
+<details>
+<summary><strong>Estructura del proyecto</strong></summary>
+
+```text
 src/wallapop_bot/
 ├── __main__.py        arranque, señales y cierre limpio
 ├── config.py          variables de entorno
-├── logging_setup.py   stdout + archivo rotativo
-├── healthcheck.py     HEALTHCHECK de Docker
-├── domain/            modelos, filtro de títulos, precios
-├── storage/           SQLite (WAL) y migraciones
+├── healthcheck.py     HEALTHCHECK de Docker (edad del heartbeat)
+├── domain/            modelos, filtro de títulos, precios en euros
+├── storage/           SQLite (WAL) y migraciones versionadas
 ├── wallapop/          cliente HTTP con reintentos y caché de vendedores
-├── services/          monitor periódico y envío de avisos
-└── bot/               textos, teclados, FSM y handlers
+├── services/          monitor periódico y envío de avisos a Telegram
+└── bot/               textos, teclados, estados del asistente y handlers
+tests/                 un paquete de tests por capa
 ```
 
-## 🐛 Problemas comunes
+</details>
 
-- **`BOT_TOKEN no está definido`**: revisa `.env`.
-- **Contenedor `unhealthy`**: el monitor lleva más de 3 intervalos sin completar un ciclo; mira `docker compose logs wallbot`.
-- **Permisos en `./data` o `./logs`**: el contenedor usa el UID 1000 → `sudo chown -R 1000:1000 data logs`.
+## Solución de problemas
+
+**`BOT_TOKEN no está definido`**: falta el token en `.env` o en el entorno. El contenedor sale con código 2.
+
+**El contenedor aparece como `unhealthy`**: el monitor lleva más de 3 intervalos sin completar un ciclo. Revisa `docker compose logs wallbot`; suele ser un problema de red o un bloqueo temporal de Wallapop.
+
+**Errores de permisos en `data/` o `logs/`**: el contenedor se ejecuta con el UID 1000.
+
+```bash
+sudo chown -R 1000:1000 data logs
+```
+
+**Demasiados avisos en búsquedas muy amplias**: en categorías grandes (por ejemplo bicicletas por menos de 300 €) entran decenas de anuncios por hora en toda España. Añade palabras clave o acota el precio.
