@@ -1,0 +1,26 @@
+services:
+  wallbot:
+    build: .
+    container_name: wallapop-bot
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      BOT_TOKEN: ${BOT_TOKEN:?Define BOT_TOKEN en .env o en el entorno}
+    volumes:
+      - ./data:/app/data
+      - ./logs:/app/logs
+    stop_grace_period: 20s
+    # Límites pensados para Raspberry Pi
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+          cpus: "0.8"
+    # Evita que los logs de Docker llenen la tarjeta SD
+    logging:
+      driver: json-file
+      options:
+        max-size: "5m"
+        max-file: "3"

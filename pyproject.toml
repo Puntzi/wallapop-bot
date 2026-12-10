@@ -1,0 +1,43 @@
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[project]
+name = "wallapop-bot"
+version = "2.0.0"
+description = "Bot de Telegram que vigila búsquedas de Wallapop y avisa de anuncios nuevos y bajadas de precio"
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.12"
+dependencies = [
+    "aiogram>=3.20,<4",  # incluye aiohttp, que también usamos para la API de Wallapop
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "pytest-asyncio>=0.24", "ruff>=0.8", "mypy>=1.13"]
+
+[project.scripts]
+wallapop-bot = "wallapop_bot.__main__:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/wallapop_bot"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "ASYNC", "RUF"]
+ignore = ["RUF001", "RUF003"]  # textos en español con emojis y tildes
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+mypy_path = "src"
+packages = ["wallapop_bot"]
