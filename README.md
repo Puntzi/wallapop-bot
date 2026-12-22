@@ -17,17 +17,18 @@
 
 </div>
 
-Crea búsquedas desde Telegram con palabras clave, rango de precio, zona y categoría. Cada pocos minutos el bot consulta la API de Wallapop y te manda un mensaje con foto, precio y valoración del vendedor cuando aparece algo nuevo, y también si baja de precio un anuncio que sigues. Está pensado para funcionar en una Raspberry Pi con 256 MB de RAM.
+Escríbele lo que buscas, por ejemplo `iphone 15 hasta 400 -funda`, y ajústalo con botones. Cada pocos minutos el bot consulta la API de Wallapop y te manda un mensaje con foto, precio y valoración del vendedor cuando aparece algo nuevo, y también si baja de precio un anuncio que sigues. Está pensado para funcionar en una Raspberry Pi con 256 MB de RAM.
 
 ## Características
 
-- **Filtrado por título**: todas las palabras clave tienen que aparecer en el título. No distingue mayúsculas ni, por defecto, tildes.
+- **Alta en un mensaje**: escribe producto, precio y palabras que no quieres ver, sin comandos. Antes de crear la búsqueda ves cuántos anuncios encajan ahora y cuál es el más barato.
+- **Filtrado por título**: todas las palabras clave tienen que aparecer en el título, y ninguna de las excluidas. No distingue mayúsculas ni, por defecto, tildes.
 - **Sin huecos**: lee todas las páginas de resultados publicadas desde el último ciclo (hasta 400 anuncios por búsqueda).
 - **Seguir precio**: pulsa el botón de un aviso y el bot comprueba ese anuncio cada media hora. Te avisa si baja, con historial (`120,00 € < 150,00 €`), o si se vende.
-- **Zona opcional**: limita una búsqueda a unos kilómetros alrededor de un punto.
+- **Filtros opcionales**: zona (unos kilómetros alrededor de un punto), categoría, estado del producto y solo con envío.
 - **Acceso restringido**: solo responde a los usuarios que autorices.
 - **Información del vendedor**: valoración media, número de reseñas, ventas y si es perfil destacado. Solo se consulta cuando hay que avisar, y se guarda en caché.
-- **Interfaz con botones**: un asistente paso a paso y un listado desde el que pausar, activar, borrar o cambiar la zona de cada búsqueda.
+- **Interfaz con botones**: una ficha para ajustar cada búsqueda y un listado desde el que editarlas, pausarlas, activarlas o borrarlas.
 - **Sin avalanchas**: al crear o reanudar una búsqueda, los anuncios que ya existen se registran sin avisarte.
 - **Preparado para producción**: SQLite en modo WAL, reintentos con backoff ante errores de Wallapop y de Telegram, healthcheck real, cierre limpio con `SIGTERM` y logs en stdout y en archivo rotativo.
 
@@ -80,12 +81,22 @@ Todo se configura con variables de entorno, en `.env` o en `docker-compose.yml`.
 
 ## Uso
 
-### Menú
+### Crear una búsqueda
 
-`/start` abre el menú principal:
+En el chat privado con el bot, escribe lo que buscas:
 
-- **Añadir búsqueda**: palabras clave → rango de precio → categoría opcional.
-- **Mis búsquedas**: listado con su ID y botones para pausar, activar, borrar o elegir la zona. La ubicación se envía desde el móvil y se guarda redondeada a 1 km.
+```text
+iphone 15 hasta 400 -funda
+nintendo switch 150-250
+bicicleta desde 100 hasta 300 -niño
+```
+
+- **Precio**: `hasta 400`, `desde 100`, `entre 100 y 400`, `100-400` o `400€`. Un número suelto se toma como parte del nombre (`iphone 15`).
+- **Excluir**: `-palabra` descarta los anuncios con una palabra del título que empiece así (`-funda` también quita «fundas»).
+
+El bot responde con una ficha: lo que ha entendido, los anuncios que encajan ahora mismo y botones para cambiar precio, palabras excluidas, zona, categoría, estado y envío. Nada se guarda hasta pulsar **Crear búsqueda**. Mientras la ficha está abierta también puedes escribir `hasta 300` o `-caja` para retocarla. Se descarta tras una hora sin usarla.
+
+Con **Mis búsquedas** puedes editarlas con la misma ficha, pausarlas, activarlas o borrarlas. La ubicación se envía desde el móvil y se guarda redondeada a 1 km.
 
 ### Comandos
 
@@ -93,11 +104,11 @@ Todo se configura con variables de entorno, en `.env` o en `docker-compose.yml`.
 |---|---|---|
 | `/start` | `/s` | Menú principal |
 | `/help` | `/h` | Ayuda |
-| `/add producto,min-max,categoría` | `/a`, `/añadir` | Añade una búsqueda |
+| `/add iphone 15 hasta 400` | `/a`, `/añadir` | Añade una búsqueda. En grupos es la única forma |
 | `/list` | `/l`, `/listar` | Muestra tus búsquedas con su ID |
 | `/del ID` o `/del producto` | `/d`, `/borrar` | Borra una búsqueda |
 
-El precio admite `100-500` (entre), `200-` (desde) y `-300` o `300` (hasta). El precio y la categoría son opcionales:
+`/add` también acepta el formato `producto,min-max,categoría`, con precio y categoría opcionales. Ahora abre la ficha en lugar de crear la búsqueda directamente:
 
 ```text
 /add nintendo switch,150-250
@@ -130,7 +141,7 @@ La v2 es una reescritura completa (aiogram 3 async en lugar de pyTelegramBotAPI)
 > [!IMPORTANT]
 > Antes de actualizar, haz una copia de `data/db.sqlite`. La v1 sigue disponible en el tag [`v1.0.7`](https://github.com/Puntzi/wallapop-bot/tree/v1.0.7).
 
-Hay un cambio de comportamiento: en `/add` un único precio (`/add ps5,300`) ahora significa *hasta* 300 €, igual que en el asistente.
+Hay un cambio de comportamiento: en `/add` un único precio (`/add ps5,300`) ahora significa *hasta* 300 €.
 
 ## Desarrollo
 
@@ -156,11 +167,11 @@ src/wallapop_bot/
 ├── __main__.py        arranque, señales y cierre limpio
 ├── config.py          variables de entorno
 ├── healthcheck.py     HEALTHCHECK de Docker (edad del heartbeat)
-├── domain/            modelos, filtro de títulos, precios en euros
+├── domain/            modelos, filtro de títulos, precios en euros, lectura de mensajes
 ├── storage/           SQLite (WAL) y migraciones versionadas
 ├── wallapop/          cliente HTTP con reintentos y caché de vendedores
 ├── services/          monitor periódico y envío de avisos a Telegram
-└── bot/               textos, teclados, estados del asistente y handlers
+└── bot/               textos, teclados, estados de la ficha y handlers
 tests/                 un paquete de tests por capa
 ```
 

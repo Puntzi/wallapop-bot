@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import sqlite3
 import time
+from dataclasses import replace
 from pathlib import Path
 
 from wallapop_bot.domain.models import Item, Search
@@ -103,14 +104,32 @@ def test_migrates_v2_db(tmp_path: Path) -> None:
     db.close()
 
 
-def test_zone_and_resume_reseed(db: Database) -> None:
+def test_migrating_v3_does_not_reseed(tmp_path: Path) -> None:
+    path = tmp_path / "db.sqlite"
+    db = Database(path)
+    db.add_search(Search(chat_id=1, keywords="ps5", max_price=300))
+    db.mark_checked(db.active_searches()[0], 1000)
+    before = db.active_searches()
+    for column in ("excluded", "condition", "shippable"):
+        db._conn.execute(f"ALTER TABLE chat_search DROP COLUMN {column}")
+    db._conn.execute("PRAGMA user_version = 3")
+    db.close()
+    db = Database(path)
+    assert db.active_searches() == before and before[0].seeded
+    db.close()
+
+
+def test_edit_and_resume_reseed(db: Database) -> None:
     sid = db.add_search(Search(chat_id=1, keywords="ps5"))
     db.mark_checked(db.list_searches(1)[0], 5)
-    assert not db.set_zone(sid, 2, 1.0, 1.0, 10)  # otro chat
     assert db.resume_search(sid, 1) and db.list_searches(1)[0].seeded  # ya estaba activa: no se toca
-    assert db.set_zone(sid, 1, 41.39, 2.17, 25)
+    edited = replace(
+        db.list_searches(1)[0], latitude=41.39, distance=25, excluded="funda", condition="new", shippable=True
+    )
+    assert not db.update_search(replace(edited, chat_id=2))  # otro chat
+    assert db.update_search(edited)
     s = db.list_searches(1)[0]
-    assert (s.latitude, s.longitude, s.distance, s.seeded) == (41.39, 2.17, 25, False) and s.checked_at > 5
+    assert s == replace(edited, seeded=False, checked_at=s.checked_at) and s.checked_at > 5
 
 
 def test_search_crud(db: Database) -> None:

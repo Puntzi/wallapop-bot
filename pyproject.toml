@@ -10,7 +10,7 @@ readme = "README.md"
 license = { file = "LICENSE" }
 requires-python = ">=3.12"
 dependencies = [
-    "aiogram>=3.20,<4",  # incluye aiohttp, que también usamos para la API de Wallapop
+    "aiogram>=3.25,<4",  # incluye aiohttp, que también usamos para la API de Wallapop
 ]
 
 [project.optional-dependencies]

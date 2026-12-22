@@ -10,31 +10,27 @@ from pathlib import Path
 from wallapop_bot.domain.models import Item, Search
 from wallapop_bot.storage.migrations import migrate, transaction
 
-_SEARCH_COLS = (
-    "id, chat_id, keywords, category_id, min_price, max_price, distance, order_by, username, name, active, seeded,"
-    " latitude, longitude, checked_at"
+# Lo que se puede cambiar al editar una búsqueda.
+_FILTERS = (
+    "keywords",
+    "category_id",
+    "min_price",
+    "max_price",
+    "latitude",
+    "longitude",
+    "distance",
+    "excluded",
+    "condition",
+    "shippable",
 )
+_SEARCH_FIELDS = ("chat_id", *_FILTERS, "order_by", "username", "name", "active", "seeded", "checked_at")
+_SEARCH_COLS = ", ".join(("id", *_SEARCH_FIELDS))
 _ITEM_COLS = "item_id, chat_id, title, price, web_slug, user_id, price_history, last_seen, followed"
 
 
 def _search(row: sqlite3.Row) -> Search:
-    return Search(
-        id=row["id"],
-        chat_id=row["chat_id"],
-        keywords=row["keywords"],
-        category_id=row["category_id"],
-        min_price=row["min_price"],
-        max_price=row["max_price"],
-        distance=row["distance"],
-        order_by=row["order_by"],
-        username=row["username"],
-        name=row["name"],
-        active=bool(row["active"]),
-        seeded=bool(row["seeded"]),
-        latitude=row["latitude"],
-        longitude=row["longitude"],
-        checked_at=row["checked_at"],
-    )
+    fields = {k: row[k] for k in row.keys()}  # noqa: SIM118 - sqlite3.Row no es un dict
+    return Search(**{**fields, **{k: bool(row[k]) for k in ("active", "seeded", "shippable")}})
 
 
 def _item(row: sqlite3.Row) -> Item:
@@ -69,25 +65,8 @@ class Database:
     def add_search(self, s: Search) -> int:
         s.checked_at = s.checked_at or int(time.time())
         cur = self._conn.execute(
-            "INSERT INTO chat_search (chat_id, keywords, category_id, min_price, max_price, distance,"
-            " order_by, username, name, active, seeded, latitude, longitude, checked_at)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            (
-                s.chat_id,
-                s.keywords,
-                s.category_id,
-                s.min_price,
-                s.max_price,
-                s.distance,
-                s.order_by,
-                s.username,
-                s.name,
-                int(s.active),
-                int(s.seeded),
-                s.latitude,
-                s.longitude,
-                s.checked_at,
-            ),
+            f"INSERT INTO chat_search ({', '.join(_SEARCH_FIELDS)}) VALUES ({', '.join('?' * len(_SEARCH_FIELDS))})",
+            [getattr(s, f) for f in _SEARCH_FIELDS],
         )
         assert cur.lastrowid is not None
         s.id = cur.lastrowid
@@ -137,19 +116,17 @@ class Database:
             )
             return self.set_active(search_id, chat_id, True)
 
-    def set_zone(
-        self, search_id: int, chat_id: int, latitude: float | None, longitude: float | None, distance: int = 400
-    ) -> bool:
-        """Cambia la zona (None = toda España) y vuelve a sembrar, porque los resultados son otros."""
+    def update_search(self, s: Search) -> bool:
+        """Guarda los filtros editados y vuelve a sembrar, porque los resultados son otros."""
         cur = self._conn.execute(
-            "UPDATE chat_search SET latitude = ?, longitude = ?, distance = ?, seeded = 0, checked_at = ?"
+            f"UPDATE chat_search SET {', '.join(f'{f} = ?' for f in _FILTERS)}, seeded = 0, checked_at = ?"
             " WHERE id = ? AND chat_id = ?",
-            (latitude, longitude, distance, int(time.time()), search_id, chat_id),
+            [*(getattr(s, f) for f in _FILTERS), int(time.time()), s.id, s.chat_id],
         )
         return cur.rowcount > 0
 
     def mark_checked(self, s: Search, now: int) -> None:
-        """Ciclo completo. No hace nada si la búsqueda se reanudó o cambió de zona mientras se consultaba."""
+        """Ciclo completo. No hace nada si la búsqueda se reanudó o se editó mientras se consultaba."""
         self._conn.execute(
             "UPDATE chat_search SET seeded = 1, checked_at = ? WHERE id = ? AND checked_at = ?",
             (now, s.id, s.checked_at),

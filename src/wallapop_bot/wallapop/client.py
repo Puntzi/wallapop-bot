@@ -45,7 +45,7 @@ def item_url(web_slug: str) -> str:
 
 
 def _amount(value: float) -> str:
-    return f"{value:g}"
+    return f"{value:.2f}".rstrip("0").rstrip(".")
 
 
 def build_search_params(search: Search) -> dict[str, str]:
@@ -58,6 +58,10 @@ def build_search_params(search: Search) -> dict[str, str]:
         params["min_sale_price"] = _amount(search.min_price)
     if search.max_price is not None:
         params["max_sale_price"] = _amount(search.max_price)
+    if search.condition:
+        params["condition"] = search.condition
+    if search.shippable:
+        params["is_shippable"] = "true"
     if search.latitude is not None and search.longitude is not None:
         params["latitude"] = str(search.latitude)
         params["longitude"] = str(search.longitude)
@@ -163,14 +167,14 @@ class WallapopClient:
         log.error("Wallapop no disponible tras %d intentos: %s", self._retries + 1, path)
         return None
 
-    async def search(self, search: Search, since: int = 0) -> tuple[list[Listing], bool]:
+    async def search(self, search: Search, since: int = 0, max_pages: int = _MAX_PAGES) -> tuple[list[Listing], bool]:
         """Anuncios del más nuevo al más antiguo, página a página hasta cubrir desde `since` (epoch).
 
         El segundo valor es False si alguna página falló: hay que repetir el mismo tramo.
         """
         found: list[Listing] = []
         params = build_search_params(search)
-        for page in range(_MAX_PAGES):
+        for page in range(max_pages):
             if page:
                 await asyncio.sleep(self._page_pause)
             try:

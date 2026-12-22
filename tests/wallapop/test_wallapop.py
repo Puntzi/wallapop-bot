@@ -50,6 +50,9 @@ def test_build_search_params() -> None:
     zone = build_search_params(Search(chat_id=1, keywords="tv", latitude=41.39, longitude=2.17, distance=25))
     assert (zone["latitude"], zone["longitude"], zone["distance_in_km"]) == ("41.39", "2.17", "25")
     assert "keywords" not in build_search_params(Search(chat_id=1, category_id="100"))
+    assert build_search_params(Search(chat_id=1, max_price=1_250_000))["max_sale_price"] == "1250000"
+    strict = build_search_params(Search(chat_id=1, keywords="tv", condition="new,good", shippable=True))
+    assert (strict["condition"], strict["is_shippable"]) == ("new,good", "true")
 
 
 def test_parse_listing() -> None:

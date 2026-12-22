@@ -11,12 +11,12 @@ from aiogram.fsm.storage.base import StorageKey
 from aiogram.fsm.storage.memory import MemoryStorage
 
 from wallapop_bot.bot.formatter import alert_message, search_line
-from wallapop_bot.bot.handlers.commands import parse_add_args
+from wallapop_bot.bot.handlers.card import parse_add_args
 from wallapop_bot.bot.keyboards import SearchCb, searches
 from wallapop_bot.bot.states import sweep_expired
 from wallapop_bot.config import Settings
 from wallapop_bot.domain.models import Alert, Listing, Search, SellerInfo
-from wallapop_bot.domain.pricing import PriceRangeError
+from wallapop_bot.domain.query import Query
 from wallapop_bot.healthcheck import is_healthy
 
 LISTING = Listing(id="1", title="<b>PS5</b> & mandos", price=399.99, web_slug="ps5-1", image_url="x.jpg")
@@ -39,22 +39,27 @@ def test_alert_message_price_drop_and_no_reviews() -> None:
 
 def test_search_line() -> None:
     s = Search(chat_id=1, keywords="bici", min_price=None, max_price=300, category_id="12579", id=4, active=False)
-    assert search_line(s) == "<b>#4</b> bici (0 € - 300 € · 📂 ⚽ Deporte) ⏸️ <i>pausada</i>"
+    assert search_line(s) == "<b>#4</b> bici (💰 hasta 300 € · 📂 ⚽ Deporte) ⏸️ <i>pausada</i>"
     assert "📱 Tecnología" in search_line(Search(chat_id=1, category_id="24200", id=5))
     assert "📍 a 25 km" in search_line(Search(chat_id=1, keywords="tv", id=6, latitude=1, longitude=1, distance=25))
 
 
-def test_parse_add_args() -> None:
-    assert parse_add_args("nintendo  switch,150-250") == ("nintendo switch", 150, 250, None)
-    assert parse_add_args("bici, -300 , 17000 ") == ("bici", None, 300, "17000")
-    assert parse_add_args(",0-50,24200") == ("", 0, 50, "24200")
-    assert parse_add_args("ps5") == ("ps5", None, None, None)
-    with pytest.raises(PriceRangeError):
-        parse_add_args("ps5,300-100")
-    with pytest.raises(ValueError, match="numérico"):
-        parse_add_args("ps5,,motor")
-    with pytest.raises(ValueError, match="una categoría"):
-        parse_add_args("bici,,17000,12579")
+@pytest.mark.parametrize(
+    ("args", "query", "category"),
+    [
+        ("nintendo  switch,150-250", Query("nintendo switch", 150, 250), None),
+        ("bici, -300 , 17000 ", Query("bici", None, 300), "17000"),
+        ("ps5,300", Query("ps5", None, 300), None),
+        ("ps5 -mando,,24200", Query("ps5", excluded="mando"), "24200"),
+        ("iphone 15 hasta 400 -funda", Query("iphone 15", None, 400, "funda"), None),
+        ("cámara hasta 49,90", Query("cámara", None, 49.9), None),
+        ("cámara 49,90 €", Query("cámara", None, 49.9), None),
+        ("sofá, mesa y sillas", Query("sofá mesa y sillas"), None),
+        (",0-50,24200", Query(), None),
+    ],
+)
+def test_parse_add_args(args: str, query: Query, category: str | None) -> None:
+    assert parse_add_args(args) == (query, category)
 
 
 def test_callback_data_fits_telegram_limit() -> None:
@@ -62,7 +67,7 @@ def test_callback_data_fits_telegram_limit() -> None:
     assert packed == "s:resume:2147483648" and len(packed.encode()) <= 64
     markup = searches([Search(chat_id=1, id=1), Search(chat_id=1, id=2, active=False)])
     data = [b.callback_data for row in markup.inline_keyboard for b in row]
-    assert data == ["s:pause:1", "s:zone:1", "s:del:1", "s:resume:2", "s:zone:2", "s:del:2", "m:main"]
+    assert data == ["s:pause:1", "s:edit:1", "s:del:1", "s:resume:2", "s:edit:2", "s:del:2", "m:main"]
 
 
 async def test_sweep_expired_fsm() -> None:

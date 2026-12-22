@@ -4,61 +4,69 @@ from __future__ import annotations
 
 from html import escape
 
-from wallapop_bot.bot.texts import CATEGORY_NAMES
-from wallapop_bot.domain.models import Alert, Item, Search, SellerInfo
+from wallapop_bot.bot import texts
+from wallapop_bot.bot.texts import CATEGORY_NAMES, CONDITION_NAMES
+from wallapop_bot.domain.models import Alert, Item, Listing, Search, SellerInfo
 from wallapop_bot.domain.pricing import format_eur, format_range
 from wallapop_bot.wallapop.client import item_url
 
 _MAX_TITLE = 200  # el pie de foto admite 1024 caracteres
 
 
-def category_label(category_id: str | None) -> str:
-    if not category_id:
-        return "Todas"
-    return CATEGORY_NAMES.get(category_id, category_id)
+def _filters(s: Search) -> list[str]:
+    """Filtros puestos, uno por elemento; los que no se usan no aparecen."""
+    lines = []
+    if s.min_price is not None or s.max_price is not None:
+        lines.append(f"💰 {format_range(s.min_price, s.max_price)}")
+    if s.excluded:
+        lines.append(f"🚫 sin {escape(', '.join(s.excluded.split()))}")
+    if s.latitude is not None:
+        lines.append(f"📍 a {s.distance} km como mucho")
+    if s.category_id:
+        lines.append(f"📂 {escape(CATEGORY_NAMES.get(s.category_id, s.category_id))}")
+    if s.condition:
+        lines.append(f"✨ {escape(CONDITION_NAMES.get(s.condition, s.condition)).lower()}")
+    if s.shippable:
+        lines.append("📦 con envío")
+    return lines
 
 
-def search_summary(
-    keywords: str | None,
-    min_price: float | None = None,
-    max_price: float | None = None,
-    category_id: str | None = None,
-    *,
-    with_price: bool = False,
-) -> str:
-    lines = [f"🔍 <b>Producto:</b> <code>{escape(keywords)}</code>" if keywords else "🔍 <b>Producto:</b> cualquiera"]
-    if with_price:
-        lines.append(f"💰 <b>Precio:</b> {format_range(min_price, max_price)}")
-    if category_id:
-        lines.append(f"📂 <b>Categoría:</b> {escape(category_label(category_id))}")
-    return "\n".join(lines) + "\n"
+def _describe(s: Search) -> str:
+    title = f"🔎 <b>{escape(s.keywords)}</b>" if s.keywords else "🔎 <b>Cualquier producto</b>"
+    return "\n".join([title, *(_filters(s) or ["<i>Cualquier precio, en toda España</i>"])])
+
+
+def card(s: Search) -> str:
+    return _describe(s) if s.id is None else f"✏️ <b>Editando la búsqueda #{s.id}</b>\n\n{_describe(s)}"
+
+
+def preview(matched: list[Listing], total: int) -> str:
+    """Cuántos de los anuncios más recientes encajan, para saber si la búsqueda está bien planteada."""
+    if not total:
+        return texts.PREVIEW_EMPTY
+    if not matched:
+        return texts.PREVIEW_NO_MATCH.format(total=total)
+    cheapest = min(matched, key=lambda x: x.price)
+    link = f'<a href="{escape(item_url(cheapest.web_slug))}">{escape(cheapest.title[:60])}</a>'
+    return texts.PREVIEW.format(count=len(matched), total=total, price=format_eur(cheapest.price), link=link)
 
 
 def search_created(s: Search, interval: int) -> str:
     return (
-        "✅ <b>¡Búsqueda creada!</b>\n\n"
-        f"🆔 <b>ID:</b> {s.id}\n"
-        + search_summary(s.keywords, s.min_price, s.max_price, s.category_id, with_price=True)
-        + "\n🔔 <b>Te avisaré de:</b>\n"
-        "• Anuncios nuevos que coincidan\n"
-        "• Bajadas de precio de los anuncios que sigas\n\n"
-        f"⏱️ Revisión cada {max(1, interval // 60)} min. "
-        "Los anuncios que ya existen se registran sin avisar."
+        f"✅ <b>¡Búsqueda #{s.id} creada!</b>\n\n{_describe(s)}\n\n"
+        f"🔔 Te aviso de cada anuncio nuevo. Miro cada {max(1, interval // 60)} min.\n"
+        "Los que ya existen no te los mando."
     )
 
 
+def search_updated(s: Search) -> str:
+    return f"✅ <b>Búsqueda #{s.id} actualizada</b>\n\n{_describe(s)}"
+
+
 def search_line(s: Search) -> str:
-    desc = escape(s.keywords) if s.keywords else f"📂 {escape(category_label(s.category_id))}"
-    extras = []
-    if s.min_price is not None or s.max_price is not None:
-        extras.append(format_range(s.min_price, s.max_price))
-    if s.keywords and s.category_id:
-        extras.append(f"📂 {escape(category_label(s.category_id))}")
-    if s.latitude is not None:
-        extras.append(f"📍 a {s.distance} km")
-    tail = f" ({' · '.join(extras)})" if extras else ""
+    extras = " · ".join(_filters(s))
     status = "" if s.active else " ⏸️ <i>pausada</i>"
-    return f"<b>#{s.id}</b> {desc}{tail}{status}"
+    return f"<b>#{s.id}</b> {escape(s.keywords or 'cualquier producto')}{f' ({extras})' if extras else ''}{status}"
 
 
 def searches_list(searches: list[Search]) -> str:

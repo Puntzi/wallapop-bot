@@ -49,6 +49,7 @@ async def run(settings: Settings) -> None:
 
     http = aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=settings.http_timeout))
     client = WallapopClient(http)
+    dp["wallapop"] = client  # para la vista previa de la ficha
     notifier = Notifier(bot)
     monitor = Monitor(
         db,
