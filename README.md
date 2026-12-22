@@ -17,16 +17,18 @@
 
 </div>
 
-Crea búsquedas desde Telegram con palabras clave, rango de precio y categoría. Cada pocos minutos el bot consulta la API de Wallapop y te manda un mensaje con foto, precio y valoración del vendedor cuando aparece algo nuevo o cuando un anuncio que ya viste baja de precio. Está pensado para funcionar en una Raspberry Pi con 256 MB de RAM.
+Crea búsquedas desde Telegram con palabras clave, rango de precio, zona y categoría. Cada pocos minutos el bot consulta la API de Wallapop y te manda un mensaje con foto, precio y valoración del vendedor cuando aparece algo nuevo, y también si baja de precio un anuncio que sigues. Está pensado para funcionar en una Raspberry Pi con 256 MB de RAM.
 
 ## Características
 
 - **Filtrado por título**: todas las palabras clave tienen que aparecer en el título. No distingue mayúsculas ni, por defecto, tildes.
-- **Búsquedas por categoría**, con o sin palabras clave.
-- **Avisos de bajadas de precio**, con historial (`120,00 € < 150,00 €`).
-- **Información del vendedor**: valoración media, número de reseñas y si es perfil destacado. Solo se consulta cuando hay que avisar, y se guarda en caché.
-- **Interfaz con botones**: un asistente paso a paso, búsqueda rápida por categoría y un listado desde el que pausar, reanudar o borrar cada búsqueda.
-- **Primer ciclo silencioso**: al crear una búsqueda, los anuncios que ya existen se registran sin avisarte.
+- **Sin huecos**: lee todas las páginas de resultados publicadas desde el último ciclo (hasta 400 anuncios por búsqueda).
+- **Seguir precio**: pulsa el botón de un aviso y el bot comprueba ese anuncio cada media hora. Te avisa si baja, con historial (`120,00 € < 150,00 €`), o si se vende.
+- **Zona opcional**: limita una búsqueda a unos kilómetros alrededor de un punto.
+- **Acceso restringido**: solo responde a los usuarios que autorices.
+- **Información del vendedor**: valoración media, número de reseñas, ventas y si es perfil destacado. Solo se consulta cuando hay que avisar, y se guarda en caché.
+- **Interfaz con botones**: un asistente paso a paso y un listado desde el que pausar, activar, borrar o cambiar la zona de cada búsqueda.
+- **Sin avalanchas**: al crear o reanudar una búsqueda, los anuncios que ya existen se registran sin avisarte.
 - **Preparado para producción**: SQLite en modo WAL, reintentos con backoff ante errores de Wallapop y de Telegram, healthcheck real, cierre limpio con `SIGTERM` y logs en stdout y en archivo rotativo.
 
 ## Empezar
@@ -36,7 +38,7 @@ Necesitas [Docker](https://docs.docker.com/get-docker/) con Compose y un token d
 ```bash
 git clone https://github.com/Puntzi/wallapop-bot.git
 cd wallapop-bot
-cp .env.example .env        # pon tu BOT_TOKEN
+cp .env.example .env        # pon tu BOT_TOKEN y ALLOWED_USER_IDS
 docker compose up -d --build
 docker compose logs -f wallbot
 ```
@@ -63,10 +65,12 @@ Todo se configura con variables de entorno, en `.env` o en `docker-compose.yml`.
 | Variable | Por defecto | Descripción |
 |---|---|---|
 | `BOT_TOKEN` | — | Token del bot de Telegram |
+| `ALLOWED_USER_IDS` | vacío | IDs de Telegram que pueden usar el bot, separados por comas. Vacío: cualquiera |
+| `ADMIN_CHAT_ID` | vacío | Chat al que avisar si Wallapop deja de responder |
 | `POLL_INTERVAL_SECONDS` | `300` | Segundos entre ciclos de búsqueda (mínimo 30) |
 | `NORMALIZE_ACCENTS` | `true` | Con `false`, «camara» deja de coincidir con «Cámara» |
 | `MAX_SEARCHES_PER_CHAT` | `20` | Número máximo de búsquedas por chat |
-| `ITEM_RETENTION_DAYS` | `30` | Los anuncios que no se ven en este tiempo se borran de la BD |
+| `ITEM_RETENTION_DAYS` | `30` | Los anuncios que no se ven en este tiempo se borran de la BD, salvo los seguidos |
 | `HTTP_TIMEOUT` | `15` | Timeout de las peticiones a Wallapop, en segundos |
 | `LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING`… |
 | `DB_DIR` | `/app/data` | Carpeta de `db.sqlite` |
@@ -81,8 +85,7 @@ Todo se configura con variables de entorno, en `.env` o en `docker-compose.yml`.
 `/start` abre el menú principal:
 
 - **Añadir búsqueda**: palabras clave → rango de precio → categoría opcional.
-- **Categorías**: búsqueda rápida sin palabras clave (categoría → precio).
-- **Mis búsquedas**: listado con su ID y botones para pausar, reanudar o borrar.
+- **Mis búsquedas**: listado con su ID y botones para pausar, activar, borrar o elegir la zona. La ubicación se envía desde el móvil y se guarda redondeada a 1 km.
 
 ### Comandos
 
@@ -99,10 +102,9 @@ El precio admite `100-500` (entre), `200-` (desde) y `-300` o `300` (hasta). El 
 ```text
 /add nintendo switch,150-250
 /add bicicleta,-300,17000
-/add ,0-50,24200
 ```
 
-La última búsqueda no tiene palabras clave: avisa de cualquier anuncio de Tecnología por menos de 50 €.
+Las palabras clave son obligatorias. En una categoría entera se publican decenas de anuncios por minuto, más de los que el bot puede revisar.
 
 ### Categorías
 
@@ -168,7 +170,7 @@ tests/                 un paquete de tests por capa
 
 **`BOT_TOKEN no está definido`**: falta el token en `.env` o en el entorno. El contenedor sale con código 2.
 
-**El contenedor aparece como `unhealthy`**: el monitor lleva más de 3 intervalos sin completar un ciclo. Revisa `docker compose logs wallbot`; suele ser un problema de red o un bloqueo temporal de Wallapop.
+**El contenedor aparece como `unhealthy`**: hace más de 3 intervalos que Wallapop no responde a ninguna búsqueda. Revisa `docker compose logs wallbot`; suele ser un problema de red o un bloqueo temporal. Docker no lo reinicia solo: define `ADMIN_CHAT_ID` para recibir un mensaje cuando pase.
 
 **Errores de permisos en `data/` o `logs/`**: el contenedor se ejecuta con el UID 1000.
 
@@ -176,4 +178,4 @@ tests/                 un paquete de tests por capa
 sudo chown -R 1000:1000 data logs
 ```
 
-**Demasiados avisos en búsquedas muy amplias**: en categorías grandes (por ejemplo bicicletas por menos de 300 €) entran decenas de anuncios por hora en toda España. Añade palabras clave o acota el precio.
+**`Búsqueda demasiado amplia` en los logs**: se publican más de 400 anuncios por ciclo y algunos se quedan sin revisar. Añade palabras clave, acota el precio o elige una zona.

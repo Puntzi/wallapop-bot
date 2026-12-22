@@ -12,13 +12,18 @@ class Search:
     category_id: str | None = None
     min_price: float | None = None
     max_price: float | None = None
-    distance: int = 400
+    # Zona opcional: sin coordenadas se busca en toda España.
+    latitude: float | None = None
+    longitude: float | None = None
+    distance: int = 400  # km; solo cuenta si hay coordenadas
     order_by: str = "newest"
     username: str | None = None
     name: str | None = None
     active: bool = True
     # False hasta el primer ciclo: los anuncios existentes se guardan sin notificar.
     seeded: bool = False
+    # Hasta cuándo está cubierta: último ciclo completo o, si no hay, cuándo se creó, reanudó o cambió de zona.
+    checked_at: int = 0
     id: int | None = None
 
 
@@ -34,6 +39,7 @@ class Item:
     user_id: str | None = None
     price_history: str | None = None  # "120,00 € < 150,00 €" (antes `observaciones`)
     last_seen: int = 0
+    followed: bool = False  # el usuario pulsó «Seguir precio»
 
 
 @dataclass(slots=True, frozen=True)
@@ -47,6 +53,7 @@ class Listing:
     user_id: str | None = None
     is_top_profile: bool = False
     image_url: str | None = None
+    created_at: int = 0  # epoch en segundos
 
 
 @dataclass(slots=True, frozen=True)
@@ -54,11 +61,12 @@ class SellerInfo:
     reviews_count: int
     average_rating: float | None
     is_top_profile: bool
+    sales: int = 0
 
 
 @dataclass(slots=True, frozen=True)
 class Alert:
-    """Algo que notificar: anuncio nuevo, o bajada si `price_history` no es None."""
+    """Algo que notificar: anuncio nuevo, o bajada de uno seguido si `price_history` no es None."""
 
     chat_id: int
     listing: Listing

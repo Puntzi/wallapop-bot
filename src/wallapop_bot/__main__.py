@@ -49,16 +49,23 @@ async def run(settings: Settings) -> None:
 
     http = aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=settings.http_timeout))
     client = WallapopClient(http)
+    notifier = Notifier(bot)
     monitor = Monitor(
         db,
         client,
         SellerService(client),
-        Notifier(bot),
+        notifier,
+        notifier.say,
         interval=settings.poll_interval,
         heartbeat_path=settings.heartbeat_path,
         strip_accents=settings.normalize_accents,
         retention_days=settings.item_retention_days,
+        allowed_users=settings.allowed_users,
+        admin_chat_id=settings.admin_chat_id,
     )
+
+    if not settings.allowed_users:
+        log.warning("ALLOWED_USER_IDS está vacío: cualquiera que encuentre el bot puede usarlo")
 
     stop = asyncio.Event()
     loop = asyncio.get_running_loop()

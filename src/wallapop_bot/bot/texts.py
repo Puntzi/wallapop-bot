@@ -30,8 +30,8 @@ FEATURES = (
     "✨ <b>Características:</b>\n"
     "• 🎯 Búsqueda inteligente solo en títulos\n"
     "• ⭐ Información de valoraciones del vendedor\n"
-    "• 💰 Alertas de bajadas de precio\n"
-    "• 📸 Foto del anuncio en cada aviso\n"
+    "• 🔔 Sigue un anuncio y te aviso si baja de precio\n"
+    "• 📍 Zona y radio opcionales en cada búsqueda\n"
     "• 📱 Interfaz visual fácil de usar\n"
 )
 
@@ -47,15 +47,16 @@ MAIN_MENU = "🏠 <b>Menú principal</b>\n\nSelecciona una opción:"
 HELP = (
     "❓ <b>Ayuda - WallBot</b>\n\n"
     "🤖 <b>¿Qué hace este bot?</b>\n"
-    "Busca productos en Wallapop y te avisa cuando aparecen anuncios nuevos o bajan de precio.\n"
+    "Busca productos en Wallapop y te avisa cuando aparecen anuncios nuevos. "
+    "Pulsa «🔔 Seguir precio» en un aviso y te diré también si baja o se vende.\n"
     "Al crear una búsqueda, los anuncios que ya existen se registran sin avisar: "
     "solo recibirás lo realmente nuevo.\n\n"
     f"{FEATURES}\n"
     "📝 <b>Comandos:</b>\n"
     "• <code>/add producto,min-max,categoría</code>\n"
     "   ej. <code>/add nintendo switch,150-250</code>\n"
-    "   ej. <code>/add bicicleta,-300,12579</code>\n"
-    "• <code>/list</code> - Ver búsquedas (con su ID)\n"
+    "   ej. <code>/add bicicleta,-300,17000</code>\n"
+    "• <code>/list</code> - Ver búsquedas, pausarlas o elegir su zona\n"
     "• <code>/del ID</code> o <code>/del producto</code> - Borrar búsqueda\n\n"
     "💰 <b>Formato de precio:</b> <code>100-500</code>, <code>200-</code> (desde), "
     "<code>-300</code> o <code>300</code> (hasta)\n\n"
@@ -70,7 +71,6 @@ WIZARD_KEYWORDS = (
     "💡 <b>Tip:</b> todas las palabras deben aparecer en el título del anuncio"
 )
 WIZARD_PRICE = "➕ <b>Nueva búsqueda - Paso 2/3</b>\n\n{summary}\n💰 <b>¿Qué rango de precio te interesa?</b>"
-QUICK_PRICE = "📂 <b>Búsqueda rápida</b>\n\n{summary}\n💰 <b>¿Qué rango de precio te interesa?</b>"
 WIZARD_CATEGORY = "➕ <b>Nueva búsqueda - Paso 3/3</b>\n\n{summary}\n📂 <b>¿Quieres limitarla a una categoría?</b>"
 CUSTOM_PRICE = (
     "✍️ <b>Precio personalizado</b>\n\n{summary}\n"
@@ -80,7 +80,21 @@ CUSTOM_PRICE = (
     "• <code>-300</code> → hasta 300 €\n"
     "• <code>150</code> → máximo 150 €"
 )
-CATEGORIES = "📂 <b>Categorías populares</b>\n\nElige una categoría para una búsqueda rápida:"
+
+CANCEL = "❌ Cancelar"
+ZONE_SHARE = "📍 Enviar mi ubicación"
+ZONE_EVERYWHERE = "🇪🇸 Toda España"
+ZONE_RADII = (10, 25, 50, 100, 200)
+ZONE_LOCATION = (
+    "📍 <b>Zona de la búsqueda #{id}</b>\n\n"
+    "Envíame tu ubicación desde el móvil. Para buscar en otro sitio, usa 📎 → Ubicación y mueve el mapa.\n\n"
+    "🔒 Solo guardo el punto aproximado (1 km)."
+)
+ZONE_LOCATION_ERROR = "❌ Necesito una ubicación: usa el botón de abajo o 📎 → Ubicación"
+ZONE_RADIUS = "📏 <b>¿A cuántos kilómetros como mucho?</b>\n\nElige una opción o escribe un número:"
+ZONE_RADIUS_ERROR = "❌ Escribe un número de kilómetros entre 1 y 500"
+ZONE_SAVED = "✅ Búsqueda #{id}: {zone}"
+ZONE_CANCELLED = "👌 No he cambiado la zona"
 
 PRICE_ERROR = "❌ <b>Formato no válido:</b> {error}\n\n💡 Vuelve a escribir el precio (ej. <code>100-500</code>):"
 EMPTY_KEYWORDS = "❌ Escribe al menos una palabra para buscar"
@@ -92,6 +106,18 @@ DEL_USAGE = "ℹ️ Uso: <code>/del ID</code> o <code>/del producto</code> (mira
 DEL_NOT_FOUND = "❌ No encontré ninguna búsqueda con «{query}»"
 DEL_OK = "🗑️ Búsqueda eliminada: {what}"
 SEARCH_NOT_FOUND = "Esa búsqueda ya no existe"
+
+FOLLOW_ON = "🔔 Te avisaré si baja de precio o se vende"
+FOLLOW_OFF = "🔕 Ya no sigues este anuncio"
+FOLLOW_NOT_FOUND = "Ya no tengo guardado ese anuncio"
+FOLLOW_LIMIT = "Ya sigues {limit} anuncios. Deja de seguir alguno antes."
+
+PRIVATE_BOT = (
+    "🔒 Este bot es privado.\n\nTu ID es <code>{id}</code>: pásaselo a quien lo administra para que te dé acceso."
+)
+STALE_BUTTON = "Este botón ya no funciona. Escribe /start"
+OUTAGE = "⚠️ Wallapop no responde desde hace varios ciclos. Ahora mismo no llegan avisos; te escribo cuando vuelva."
+OUTAGE_OVER = "✅ Wallapop vuelve a responder. Los avisos siguen con normalidad."
 GENERIC_ERROR = "❌ Error procesando la solicitud"
 
 COMMANDS: list[tuple[str, str]] = [

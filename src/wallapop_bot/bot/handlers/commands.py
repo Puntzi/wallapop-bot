@@ -56,7 +56,7 @@ async def cmd_add(message: Message, command: CommandObject, db: Database, settin
     except ValueError as e:  # incluye PriceRangeError
         await message.answer(texts.PRICE_ERROR.format(error=escape(str(e))))
         return
-    if not keywords and not cats:
+    if not keywords:
         await message.answer(texts.ADD_USAGE)
         return
     user = message.from_user
