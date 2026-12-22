@@ -46,6 +46,16 @@ Abre el chat con tu bot y escribe `/start`.
 > [!TIP]
 > La imagen se construye para `amd64` y `arm64`, así que el mismo `docker compose up` funciona en un PC y en una Raspberry Pi 4/5.
 
+### Actualización automática
+
+Cada push a `main` que pasa el CI publica la imagen en `ghcr.io/puntzi/wallapop-bot:latest`. Para que la Raspberry se actualice sola, añade esta línea con `crontab -e` (ajusta la ruta):
+
+```cron
+*/5 * * * * cd $HOME/wallapop-bot && docker compose pull -q && docker compose up -d && docker image prune -f
+```
+
+El contenedor solo se recrea si hay una imagen nueva. Los cambios en `docker-compose.yml` no van en la imagen: requieren un `git pull`.
+
 ## Configuración
 
 Todo se configura con variables de entorno, en `.env` o en `docker-compose.yml`. Solo `BOT_TOKEN` es obligatoria.
@@ -134,7 +144,7 @@ ruff check . && ruff format --check . && mypy  # lint y tipos (mypy en modo estr
 BOT_TOKEN=... DB_DIR=./data LOG_DIR=./logs python -m wallapop_bot
 ```
 
-El CI ejecuta lo mismo en cada push y además construye la imagen Docker para `amd64` y `arm64`.
+El CI ejecuta lo mismo en cada push y además construye la imagen Docker para `amd64` y `arm64`. En `main`, también la publica en GHCR.
 
 <details>
 <summary><strong>Estructura del proyecto</strong></summary>

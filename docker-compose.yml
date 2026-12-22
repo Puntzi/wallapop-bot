@@ -1,6 +1,7 @@
 services:
   wallbot:
-    build: .
+    image: ghcr.io/puntzi/wallapop-bot:latest
+    build: .  # solo para desarrollo: docker compose up -d --build
     container_name: wallapop-bot
     restart: unless-stopped
     env_file:
