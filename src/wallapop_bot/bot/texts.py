@@ -18,90 +18,92 @@ POPULAR_CATEGORIES: list[tuple[str, str]] = [
 CATEGORY_NAMES = {cat_id: label for label, cat_id in POPULAR_CATEGORIES}
 
 PRICE_RANGES: list[tuple[str, str]] = [
-    ("💰 Hasta 50 €", "0-50"),
-    ("💵 50 € - 100 €", "50-100"),
-    ("💴 100 € - 200 €", "100-200"),
-    ("💶 200 € - 500 €", "200-500"),
-    ("💷 500 € - 1000 €", "500-1000"),
-    ("💸 Más de 1000 €", "1000-"),
+    ("Hasta 50 €", "0-50"),
+    ("50 € - 100 €", "50-100"),
+    ("100 € - 200 €", "100-200"),
+    ("200 € - 500 €", "200-500"),
+    ("500 € - 1000 €", "500-1000"),
+    ("Más de 1000 €", "1000-"),
 ]
 
-FEATURES = (
-    "✨ <b>Características:</b>\n"
-    "• 🎯 Búsqueda inteligente solo en títulos\n"
-    "• ⭐ Información de valoraciones del vendedor\n"
-    "• 🔔 Sigue un anuncio y te aviso si baja de precio\n"
-    "• 📍 Zona y radio opcionales en cada búsqueda\n"
-    "• 📱 Interfaz visual fácil de usar\n"
-)
+# Parámetro `condition` de la API -> etiqueta. "new" incluye también sin abrir y en su caja.
+CONDITION_NAMES = {
+    "new": "Nuevo",
+    "new,as_good_as_new": "Como nuevo o mejor",
+    "new,as_good_as_new,good": "Buen estado o mejor",
+}
+
+_EXAMPLE = "<code>iphone 15 hasta 400 -funda</code>"
 
 WELCOME = (
-    "🤖 ¡Hola! Soy <b>WallBot</b>\n\n"
-    "🔍 Tu asistente para búsquedas en Wallapop\n\n"
-    f"{FEATURES}\n"
-    "👇 <b>Usa los botones para empezar:</b>"
+    "🤖 ¡Hola! Soy <b>WallBot</b> y vigilo Wallapop por ti.\n\n"
+    f"✍️ <b>Escríbeme lo que buscas</b>, por ejemplo:\n{_EXAMPLE}\n\n"
+    "Te enseño qué hay ahora, lo ajustas con botones y te aviso en cuanto salga algo nuevo."
 )
 
-MAIN_MENU = "🏠 <b>Menú principal</b>\n\nSelecciona una opción:"
+MAIN_MENU = "🏠 <b>Menú principal</b>\n\nEscríbeme lo que buscas o elige una opción:"
+
+ADD_PROMPT = (
+    "✍️ <b>¿Qué buscas?</b> Escríbelo tal cual:\n\n"
+    f"• {_EXAMPLE}\n"
+    "• <code>nintendo switch 150-250</code>\n"
+    "• <code>bicicleta desde 100 hasta 300 -niño</code>\n\n"
+    "Con <code>-palabra</code> quitas los anuncios que la llevan en el título."
+)
 
 HELP = (
-    "❓ <b>Ayuda - WallBot</b>\n\n"
-    "🤖 <b>¿Qué hace este bot?</b>\n"
-    "Busca productos en Wallapop y te avisa cuando aparecen anuncios nuevos. "
-    "Pulsa «🔔 Seguir precio» en un aviso y te diré también si baja o se vende.\n"
-    "Al crear una búsqueda, los anuncios que ya existen se registran sin avisar: "
-    "solo recibirás lo realmente nuevo.\n\n"
-    f"{FEATURES}\n"
-    "📝 <b>Comandos:</b>\n"
-    "• <code>/add producto,min-max,categoría</code>\n"
-    "   ej. <code>/add nintendo switch,150-250</code>\n"
-    "   ej. <code>/add bicicleta,-300,17000</code>\n"
-    "• <code>/list</code> - Ver búsquedas, pausarlas o elegir su zona\n"
-    "• <code>/del ID</code> o <code>/del producto</code> - Borrar búsqueda\n\n"
-    "💰 <b>Formato de precio:</b> <code>100-500</code>, <code>200-</code> (desde), "
-    "<code>-300</code> o <code>300</code> (hasta)\n\n"
-    "💡 <b>Tip:</b> usa palabras específicas para mejores resultados"
+    "❓ <b>Ayuda</b>\n\n"
+    f"✍️ <b>Crear una búsqueda:</b> escríbeme lo que buscas, sin comandos. Por ejemplo {_EXAMPLE}. "
+    "Todas las palabras tienen que estar en el título del anuncio.\n\n"
+    "💰 <b>Precio:</b> <code>hasta 400</code>, <code>desde 100</code>, <code>100-400</code> o <code>400€</code>\n"
+    "🚫 <b>Quitar anuncios:</b> <code>-funda</code>\n"
+    "🎛️ <b>Zona, categoría, estado y envío:</b> con los botones de la ficha. "
+    "Mientras está abierta también puedes escribir <code>hasta 300</code> para retocarla.\n\n"
+    "🔔 <b>Seguir precio:</b> pulsa ese botón en un aviso y te diré si el anuncio baja o se vende.\n\n"
+    "📋 /list - Ver, editar, pausar o borrar tus búsquedas\n"
+    "➕ /add - Añadir una búsqueda (en grupos, <code>/add iphone 15 hasta 400</code>)\n"
+    "🗑️ /del - Borrar por ID o por nombre"
 )
 
-WIZARD_KEYWORDS = (
-    "➕ <b>Nueva búsqueda - Paso 1/3</b>\n\n"
-    "🔍 <b>¿Qué quieres buscar?</b>\n"
-    "Escribe las palabras clave del producto:\n\n"
-    "📝 <i>Ejemplo: iPhone 15 Pro Max</i>\n\n"
-    "💡 <b>Tip:</b> todas las palabras deben aparecer en el título del anuncio"
+CARD_PRICE = "💰 <b>¿Qué precio te interesa?</b>\nElige uno o escríbelo: <code>100-400</code>, <code>hasta 300</code>…"
+CARD_EXCLUDE = (
+    "🚫 <b>¿Qué palabras no quieres ver en el título?</b>\nEscríbelas con espacios: <code>funda carcasa</code>"
 )
-WIZARD_PRICE = "➕ <b>Nueva búsqueda - Paso 2/3</b>\n\n{summary}\n💰 <b>¿Qué rango de precio te interesa?</b>"
-WIZARD_CATEGORY = "➕ <b>Nueva búsqueda - Paso 3/3</b>\n\n{summary}\n📂 <b>¿Quieres limitarla a una categoría?</b>"
-CUSTOM_PRICE = (
-    "✍️ <b>Precio personalizado</b>\n\n{summary}\n"
-    "💰 <b>Escribe el rango en tu próximo mensaje:</b>\n\n"
-    "• <code>100-500</code> → entre 100 € y 500 €\n"
-    "• <code>200-</code> → desde 200 €\n"
-    "• <code>-300</code> → hasta 300 €\n"
-    "• <code>150</code> → máximo 150 €"
+CARD_CATEGORY = "📂 <b>¿En qué categoría?</b>"
+CARD_CONDITION = "✨ <b>¿En qué estado, como mínimo?</b>"
+CARD_CANCELLED = "👌 Descartada. Escríbeme otra cosa cuando quieras."
+CARD_EXPIRED = "⌛ Esta ficha ya no está activa. Escríbeme otra vez lo que buscas."
+KEYWORDS_NEEDED = "Escríbeme antes qué producto buscas"
+LINKS_UNSUPPORTED = f"🔗 Todavía no sé leer enlaces. Escríbeme lo que buscas, por ejemplo {_EXAMPLE}"
+
+PREVIEW = "👀 Encajan <b>{count}</b> de los {total} anuncios más recientes. El más barato, {price}: {link}"
+PREVIEW_NO_MATCH = (
+    "👀 Ninguno de los {total} anuncios más recientes encaja. Si esperabas alguno, prueba con menos palabras."
 )
+PREVIEW_EMPTY = "👀 Ahora mismo no hay ninguno. Te avisaré en cuanto salga."
+PREVIEW_FAILED = "⚠️ No he podido consultar Wallapop para enseñarte qué hay, pero puedes crear la búsqueda igual."
 
 CANCEL = "❌ Cancelar"
 ZONE_SHARE = "📍 Enviar mi ubicación"
 ZONE_EVERYWHERE = "🇪🇸 Toda España"
 ZONE_RADII = (10, 25, 50, 100, 200)
 ZONE_LOCATION = (
-    "📍 <b>Zona de la búsqueda #{id}</b>\n\n"
+    "📍 <b>¿Dónde busco?</b>\n\n"
     "Envíame tu ubicación desde el móvil. Para buscar en otro sitio, usa 📎 → Ubicación y mueve el mapa.\n\n"
     "🔒 Solo guardo el punto aproximado (1 km)."
 )
 ZONE_LOCATION_ERROR = "❌ Necesito una ubicación: usa el botón de abajo o 📎 → Ubicación"
 ZONE_RADIUS = "📏 <b>¿A cuántos kilómetros como mucho?</b>\n\nElige una opción o escribe un número:"
 ZONE_RADIUS_ERROR = "❌ Escribe un número de kilómetros entre 1 y 500"
-ZONE_SAVED = "✅ Búsqueda #{id}: {zone}"
+ZONE_SAVED = "✅ Zona cambiada"
 ZONE_CANCELLED = "👌 No he cambiado la zona"
 
 PRICE_ERROR = "❌ <b>Formato no válido:</b> {error}\n\n💡 Vuelve a escribir el precio (ej. <code>100-500</code>):"
-EMPTY_KEYWORDS = "❌ Escribe al menos una palabra para buscar"
-SESSION_EXPIRED = "⌛ La sesión ha caducado. Empieza de nuevo desde el menú."
 LIMIT_REACHED = "⚠️ Has llegado al límite de {limit} búsquedas. Borra alguna con /list antes de añadir otra."
-NO_SEARCHES = "📋 <b>Mis búsquedas</b>\n\n❌ No tienes búsquedas\n\n💡 Usa «➕ Añadir búsqueda» para crear una"
-ADD_USAGE = "ℹ️ Uso: <code>/add producto,min-max,categoría</code>\nEj.: <code>/add ps5,300-450</code>"
+NO_SEARCHES = (
+    "📋 <b>Mis búsquedas</b>\n\nTodavía no tienes ninguna.\n\n✍️ Escríbeme lo que buscas para crear la primera."
+)
+ADD_USAGE = "ℹ️ Escribe el comando y lo que buscas: <code>/add iphone 15 hasta 400 -funda</code>"
 DEL_USAGE = "ℹ️ Uso: <code>/del ID</code> o <code>/del producto</code> (mira los ID con /list)"
 DEL_NOT_FOUND = "❌ No encontré ninguna búsqueda con «{query}»"
 DEL_OK = "🗑️ Búsqueda eliminada: {what}"
@@ -122,7 +124,7 @@ GENERIC_ERROR = "❌ Error procesando la solicitud"
 
 COMMANDS: list[tuple[str, str]] = [
     ("start", "Menú principal"),
-    ("add", "Añadir búsqueda: producto,min-max,categoría"),
+    ("add", "Añadir una búsqueda"),
     ("list", "Ver mis búsquedas"),
     ("del", "Borrar búsqueda por ID o texto"),
     ("help", "Ayuda"),

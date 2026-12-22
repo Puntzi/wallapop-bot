@@ -3,6 +3,7 @@
 v0 -> BD vacía o BD de la v1.0.7 (tablas `chat_search` sin id e `item` con precios TEXT).
 v2 -> esquema de la v2.0.0.
 v3 -> zona y `checked_at` en las búsquedas; `followed` en los anuncios.
+v4 -> palabras excluidas, estado y envío en las búsquedas.
 """
 
 from __future__ import annotations
@@ -15,7 +16,7 @@ from contextlib import contextmanager
 
 log = logging.getLogger(__name__)
 
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 
 # Términos que la v1 usaba como keywords en las búsquedas rápidas por categoría.
 _LEGACY_CATEGORY_TERMS = {"móviles", "informática", "motor", "hogar"}
@@ -38,7 +39,10 @@ CREATE TABLE IF NOT EXISTS chat_search (
     seeded       INTEGER NOT NULL DEFAULT 0,
     latitude     REAL,
     longitude    REAL,
-    checked_at   INTEGER NOT NULL DEFAULT 0
+    checked_at   INTEGER NOT NULL DEFAULT 0,
+    excluded     TEXT    NOT NULL DEFAULT '',
+    condition    TEXT,
+    shippable    INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS idx_chat_search_chat ON chat_search(chat_id);
 
@@ -57,11 +61,14 @@ CREATE TABLE IF NOT EXISTS item (
 CREATE INDEX IF NOT EXISTS idx_item_last_seen ON item(last_seen);
 """
 
-_V3_COLUMNS = (
+_ADDED_COLUMNS = (
     ("chat_search", "latitude", "REAL"),
     ("chat_search", "longitude", "REAL"),
     ("chat_search", "checked_at", "INTEGER NOT NULL DEFAULT 0"),
     ("item", "followed", "INTEGER NOT NULL DEFAULT 0"),
+    ("chat_search", "excluded", "TEXT NOT NULL DEFAULT ''"),
+    ("chat_search", "condition", "TEXT"),
+    ("chat_search", "shippable", "INTEGER NOT NULL DEFAULT 0"),
 )
 
 
@@ -187,10 +194,11 @@ def migrate(conn: sqlite3.Connection) -> None:
             _migrate_legacy(conn)
         else:
             _create_schema(conn)
-        for table, column, ddl in _V3_COLUMNS:  # BD de la v2.0.0
+        for table, column, ddl in _ADDED_COLUMNS:  # BD de una versión anterior
             if column not in _columns(conn, table):
                 conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {ddl}")
-        # La v2 solo leía 40 anuncios por ciclo. Se vuelve a sembrar para no avisar de golpe de todo lo que
-        # se saltó; de lo publicado en los últimos 10 minutos (mientras se actualizaba) sí se avisa.
-        conn.execute("UPDATE chat_search SET seeded = 0, checked_at = ?", (int(time.time()) - 600,))
+        if version < 3:
+            # La v2 solo leía 40 anuncios por ciclo. Se vuelve a sembrar para no avisar de golpe de todo lo que
+            # se saltó; de lo publicado en los últimos 10 minutos (mientras se actualizaba) sí se avisa.
+            conn.execute("UPDATE chat_search SET seeded = 0, checked_at = ?", (int(time.time()) - 600,))
         conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")

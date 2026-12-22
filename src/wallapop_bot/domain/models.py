@@ -16,6 +16,9 @@ class Search:
     latitude: float | None = None
     longitude: float | None = None
     distance: int = 400  # km; solo cuenta si hay coordenadas
+    excluded: str = ""  # palabras que no pueden estar en el título, separadas por espacios
+    condition: str | None = None  # estados de la API separados por comas: "new,as_good_as_new"
+    shippable: bool = False  # solo anuncios con envío
     order_by: str = "newest"
     username: str | None = None
     name: str | None = None

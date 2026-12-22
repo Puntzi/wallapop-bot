@@ -126,7 +126,7 @@ class Monitor:
         listings, complete = await self._source.search(search, search.checked_at if search.seeded else 0)
         if not listings and not complete:
             return None
-        matched = [x for x in listings if title_matches(x.title, search.keywords, self._strip_accents)]
+        matched = [x for x in listings if title_matches(x.title, search.keywords, self._strip_accents, search.excluded)]
         sent = 0
         delivered = True
         for listing in matched:

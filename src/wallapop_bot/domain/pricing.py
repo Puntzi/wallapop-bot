@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+import re
 
 
 class PriceRangeError(ValueError):
@@ -17,11 +18,14 @@ def format_eur(amount: float) -> str:
 
 def format_amount(amount: float | None) -> str:
     """Precio corto para rangos: 50.0 -> '50', 49.9 -> '49,9'."""
-    return "" if amount is None else f"{amount:g}".replace(".", ",")
+    return "" if amount is None else f"{amount:.2f}".rstrip("0").rstrip(".").replace(".", ",")
 
 
 def parse_price(text: str) -> float:
-    cleaned = text.replace("€", "").replace(",", ".").strip()
+    cleaned = text.replace("€", "").strip()
+    if re.fullmatch(r"\d{1,3}(\.\d{3})+(,\d+)?", cleaned):  # «1.200» son mil doscientos, no 1,2
+        cleaned = cleaned.replace(".", "")
+    cleaned = cleaned.replace(",", ".")
     try:
         value = float(cleaned)
     except ValueError:
@@ -55,6 +59,8 @@ def parse_price_range(text: str) -> tuple[float | None, float | None]:
 def format_range(min_price: float | None, max_price: float | None) -> str:
     if min_price is None and max_price is None:
         return "Sin límite"
-    low = f"{format_amount(min_price)} €" if min_price is not None else "0 €"
-    high = f"{format_amount(max_price)} €" if max_price is not None else "∞"
-    return f"{low} - {high}"
+    if max_price is None:
+        return f"desde {format_amount(min_price)} €"
+    if not min_price:
+        return f"hasta {format_amount(max_price)} €"
+    return f"{format_amount(min_price)} € - {format_amount(max_price)} €"

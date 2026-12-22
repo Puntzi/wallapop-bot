@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import time
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -203,11 +204,11 @@ async def test_resuming_does_not_flood(db: Database, tmp_path: Path) -> None:
     assert len(await env.cycle(*published, _listing("nuevo", 10))) == 1
 
 
-async def test_zone_change_during_a_cycle_is_not_lost(db: Database, tmp_path: Path) -> None:
+async def test_edit_during_a_cycle_is_not_lost(db: Database, tmp_path: Path) -> None:
     env = Env(db, tmp_path)
     await env.cycle()
     stale = db.active_searches()[0]
-    db.set_zone(env.search_id, 7, 41.39, 2.17, 25)
+    db.update_search(replace(stale, max_price=100))
     db.mark_checked(stale, int(env.now) + 1)  # el ciclo que ya estaba en marcha termina ahora
     assert not db.active_searches()[0].seeded
 
@@ -221,3 +222,11 @@ async def test_revoked_users_are_not_served(db: Database, tmp_path: Path) -> Non
 def test_next_price_history() -> None:
     assert next_price_history(100, None) == "100,00 €"
     assert next_price_history(90, "100,00 €") == "90,00 € < 100,00 €"
+
+
+async def test_excluded_words_are_not_alerted(db: Database, tmp_path: Path) -> None:
+    env = Env(db, tmp_path)
+    db.update_search(replace(db.active_searches()[0], excluded="funda"))
+    await env.cycle()
+    funda = replace(_listing("a", 10), title="Funda para switch")
+    assert [a.listing.id for a in await env.cycle(funda, _listing("b", 10))] == ["b"]
