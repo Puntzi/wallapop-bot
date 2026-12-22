@@ -65,7 +65,7 @@ async def _show(
         return
     markup = keyboards.card(draft)
     if edit is not None:
-        with contextlib.suppress(TelegramBadRequest):  # sin cambios
+        try:
             await bot.edit_message_text(
                 text,
                 chat_id=draft.chat_id,
@@ -73,6 +73,10 @@ async def _show(
                 reply_markup=markup,
                 link_preview_options=_NO_LINK_PREVIEW,
             )
+        except TelegramBadRequest as e:
+            if "message is not modified" not in str(e):
+                edit = None  # ya no se puede editar: la ficha va en un mensaje nuevo
+    if edit is not None:
         await state.update_data(card=edit)
         return
     if data.get("card"):

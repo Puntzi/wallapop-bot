@@ -8,8 +8,9 @@ from typing import Any
 
 import pytest
 from aiogram import Bot, Dispatcher
+from aiogram.exceptions import TelegramBadRequest
 from aiogram.fsm.storage.memory import MemoryStorage
-from aiogram.methods import DeleteMessage, SendMessage, TelegramMethod
+from aiogram.methods import DeleteMessage, EditMessageText, SendMessage, TelegramMethod
 from aiogram.types import CallbackQuery, Chat, Location, Message, Update, User
 
 from wallapop_bot.bot import texts
@@ -28,9 +29,12 @@ class FakeBot(Bot):
         super().__init__("1:token")
         self.calls: list[Any] = []
         self.sent = 100  # ID del último mensaje enviado
+        self.edit_error: str | None = None  # respuesta de Telegram al editar
 
     async def __call__(self, method: TelegramMethod[Any], request_timeout: int | None = None) -> Any:
         self.calls.append(method)
+        if self.edit_error and isinstance(method, EditMessageText):
+            raise TelegramBadRequest(method, self.edit_error)
         if isinstance(method, SendMessage):
             self.sent += 1
             return Message(message_id=self.sent, date=datetime.now(), chat=Chat(id=ME, type="private"))
@@ -162,6 +166,22 @@ async def test_edit_a_search(db: Database) -> None:
     await tg.press("k:ship")
     assert f"#{sid}" in (await tg.press("k:cancel"))[0]  # vuelve a la lista
     assert not db.list_searches(ME)[0].shippable
+
+
+async def test_edit_from_a_message_telegram_cannot_modify(db: Database) -> None:
+    tg = Telegram(db)
+    sid = db.add_search(Search(ME, "ps5"))
+    tg.bot.edit_error = "Bad Request: message can't be edited"
+    before = tg.bot.sent
+    await tg.press(f"s:edit:{sid}")
+    assert tg.bot.sent == before + 1  # la ficha llega en un mensaje nuevo...
+    tg.bot.edit_error = None
+    assert "con envío" in (await tg.press("k:ship"))[0]  # ...y sus botones funcionan
+
+    tg.bot.edit_error = "Bad Request: message is not modified"
+    before = tg.bot.sent
+    await tg.press("k:back")
+    assert tg.bot.sent == before  # sin cambios: no se duplica
 
 
 async def test_only_the_last_card_is_alive(db: Database) -> None:
