@@ -185,6 +185,7 @@ class WallapopClient:
             # La API da `next_page` hasta en búsquedas vacías: el final es una página sin anuncios.
             if not listings or not next_page or listings[-1].created_at < since - _INDEX_LAG:
                 return found, True
+            # Basta con el token: lleva dentro palabras, precio, categoría y zona (comprobado con la API real).
             params = {"next_page": str(next_page)}
         if since:
             log.warning("Búsqueda id=%s demasiado amplia: puede haber anuncios sin revisar", search.id)
