@@ -1,6 +1,5 @@
 """Wizard de alta: keywords -> precio -> categoría opcional.
 
-También la búsqueda rápida por categoría: categoría -> precio (sin keywords).
 El estado se guarda por (chat_id, user_id), la estrategia por defecto de aiogram.
 """
 
@@ -11,7 +10,7 @@ from typing import Any
 
 from aiogram import F, Router
 from aiogram.fsm.context import FSMContext
-from aiogram.types import CallbackQuery, Message, User
+from aiogram.types import CallbackQuery, InlineKeyboardMarkup, Message, User
 
 from wallapop_bot.bot import keyboards, texts
 from wallapop_bot.bot.formatter import search_summary
@@ -25,19 +24,11 @@ from wallapop_bot.storage.database import Database
 
 router = Router(name="wizard")
 
-_QUICK = "quick_category"  # clave en los datos del FSM para la búsqueda rápida
 _PRICE_STATES = {AddSearch.price.state, AddSearch.custom_price.state}
 
 
-def _summary(data: dict[str, Any], *, with_price: bool = False, with_category: bool = False) -> str:
-    return search_summary(
-        data.get("keywords"),
-        data.get("min_price"),
-        data.get("max_price"),
-        data.get(_QUICK) or data.get("category"),
-        with_price=with_price,
-        with_category=with_category,
-    )
+def _summary(data: dict[str, Any], *, with_price: bool = False) -> str:
+    return search_summary(data.get("keywords"), data.get("min_price"), data.get("max_price"), with_price=with_price)
 
 
 async def _finish(
@@ -64,23 +55,12 @@ async def _finish(
 
 
 async def _after_price(
-    state: FSMContext,
-    data: dict[str, Any],
-    min_price: float | None,
-    max_price: float | None,
-    chat_id: int,
-    user: User | None,
-    db: Database,
-    settings: Settings,
-) -> tuple[str, Any]:
-    """Tras elegir precio: la búsqueda rápida termina; el wizard pasa a elegir categoría."""
+    state: FSMContext, data: dict[str, Any], min_price: float | None, max_price: float | None
+) -> tuple[str, InlineKeyboardMarkup]:
     data = {**data, "min_price": min_price, "max_price": max_price}
-    if data.get(_QUICK):
-        text = await _finish(state, data, data[_QUICK], chat_id, user, db, settings)
-        return text, keyboards.main_menu()
     await update_wizard(state, AddSearch.category, min_price=min_price, max_price=max_price)
     text = texts.WIZARD_CATEGORY.format(summary=_summary(data, with_price=True))
-    return text, keyboards.categories(include_skip=True)
+    return text, keyboards.categories()
 
 
 @router.message(AddSearch.keywords, F.text, ~F.text.startswith("/"))
@@ -99,12 +79,9 @@ async def on_keywords(message: Message, state: FSMContext) -> None:
 
 
 @router.callback_query(PriceCb.filter())
-async def on_price(
-    cb: CallbackQuery, callback_data: PriceCb, state: FSMContext, db: Database, settings: Settings
-) -> None:
+async def on_price(cb: CallbackQuery, callback_data: PriceCb, state: FSMContext) -> None:
     data = await wizard_data(state)
-    chat_id = callback_chat_id(cb)
-    if data is None or chat_id is None or await state.get_state() not in _PRICE_STATES:
+    if data is None or await state.get_state() not in _PRICE_STATES:
         await edit_or_send(cb, texts.SESSION_EXPIRED, keyboards.main_menu())
         await cb.answer()
         return
@@ -118,13 +95,13 @@ async def on_price(
     except PriceRangeError:
         await cb.answer(texts.GENERIC_ERROR)
         return
-    text, markup = await _after_price(state, data, *bounds, chat_id, cb.from_user, db, settings)
+    text, markup = await _after_price(state, data, *bounds)
     await edit_or_send(cb, text, markup)
     await cb.answer()
 
 
 @router.message(AddSearch.custom_price, F.text, ~F.text.startswith("/"))
-async def on_custom_price(message: Message, state: FSMContext, db: Database, settings: Settings) -> None:
+async def on_custom_price(message: Message, state: FSMContext) -> None:
     data = await wizard_data(state)
     if data is None:
         await message.answer(texts.SESSION_EXPIRED, reply_markup=keyboards.main_menu())
@@ -134,9 +111,7 @@ async def on_custom_price(message: Message, state: FSMContext, db: Database, set
     except PriceRangeError as e:
         await message.answer(texts.PRICE_ERROR.format(error=escape(str(e))))
         return
-    text, markup = await _after_price(
-        state, data, min_price, max_price, message.chat.id, message.from_user, db, settings
-    )
+    text, markup = await _after_price(state, data, min_price, max_price)
     await message.answer(text, reply_markup=markup)
 
 
@@ -153,26 +128,10 @@ async def on_category(
         await cb.answer(texts.GENERIC_ERROR)
         return
 
-    # Paso 3 del wizard.
-    if await state.get_state() == AddSearch.category.state:
-        data = await wizard_data(state)
-        if data is None:
-            await edit_or_send(cb, texts.SESSION_EXPIRED, keyboards.main_menu())
-        else:
-            text = await _finish(state, data, category, chat_id, cb.from_user, db, settings)
-            await edit_or_send(cb, text, keyboards.main_menu())
-        await cb.answer()
-        return
-
-    # Búsqueda rápida desde el menú de categorías (o un botón de un wizard ya caducado).
-    if category is None:
+    data = await wizard_data(state) if await state.get_state() == AddSearch.category.state else None
+    if data is None:
         await edit_or_send(cb, texts.SESSION_EXPIRED, keyboards.main_menu())
-        await cb.answer()
-        return
-    await state.clear()
-    await update_wizard(state, AddSearch.price, keywords="", **{_QUICK: category})
-    data = {"keywords": "", _QUICK: category}
-    await edit_or_send(
-        cb, texts.QUICK_PRICE.format(summary=_summary(data, with_category=True)), keyboards.price_ranges()
-    )
+    else:
+        text = await _finish(state, data, category, chat_id, cb.from_user, db, settings)
+        await edit_or_send(cb, text, keyboards.main_menu())
     await cb.answer()

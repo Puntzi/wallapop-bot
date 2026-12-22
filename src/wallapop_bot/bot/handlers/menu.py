@@ -29,13 +29,6 @@ async def on_help(cb: CallbackQuery, state: FSMContext) -> None:
     await cb.answer()
 
 
-@router.callback_query(MenuCb.filter(F.action == "cats"))
-async def on_categories(cb: CallbackQuery, state: FSMContext) -> None:
-    await state.clear()
-    await edit_or_send(cb, texts.CATEGORIES, keyboards.categories(include_skip=False))
-    await cb.answer()
-
-
 @router.callback_query(MenuCb.filter(F.action == "list"))
 async def on_list(cb: CallbackQuery, state: FSMContext, db: Database) -> None:
     await state.clear()

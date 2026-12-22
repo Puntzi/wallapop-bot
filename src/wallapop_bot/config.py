@@ -28,6 +28,13 @@ def _bool(env: Mapping[str, str], name: str, default: bool) -> bool:
     return default if not raw else raw in _TRUE
 
 
+def _ids(env: Mapping[str, str], name: str) -> frozenset[int]:
+    try:
+        return frozenset(int(x) for x in env.get(name, "").replace(",", " ").split())
+    except ValueError as e:
+        raise ValueError(f"{name} debe ser una lista de IDs numéricos separados por comas") from e
+
+
 @dataclass(frozen=True, slots=True)
 class Settings:
     bot_token: str
@@ -40,6 +47,8 @@ class Settings:
     normalize_accents: bool = True
     item_retention_days: int = 30
     max_searches_per_chat: int = 20
+    allowed_users: frozenset[int] = frozenset()  # vacío = abierto a cualquiera
+    admin_chat_id: int | None = None
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None) -> Settings:
@@ -59,4 +68,6 @@ class Settings:
             normalize_accents=_bool(env, "NORMALIZE_ACCENTS", True),
             item_retention_days=_int(env, "ITEM_RETENTION_DAYS", 30, minimum=1),
             max_searches_per_chat=_int(env, "MAX_SEARCHES_PER_CHAT", 20, minimum=1),
+            allowed_users=_ids(env, "ALLOWED_USER_IDS"),
+            admin_chat_id=next(iter(_ids(env, "ADMIN_CHAT_ID")), None),
         )

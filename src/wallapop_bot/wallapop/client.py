@@ -20,6 +20,17 @@ WEB_ITEM_URL = "https://es.wallapop.com/item/{slug}"
 _RETRY_STATUS = {429, 500, 502, 503, 504}
 _MAX_DELAY = 60.0
 
+# ponytail: tope de 10 páginas (400 anuncios) por búsqueda y ciclo. Si una búsqueda muy amplia
+# lo alcanza, se pierden los más antiguos; se arregla bajando POLL_INTERVAL_SECONDS o acotándola.
+_MAX_PAGES = 10
+# Los anuncios tardan en salir en el buscador (hasta 6 min medidos), así que se relee un poco hacia atrás.
+_INDEX_LAG = 15 * 60
+
+
+class ItemGone(Exception):
+    """El anuncio ya no existe (vendido o retirado)."""
+
+
 # Se elige uno por proceso: sin descargar bases de datos de UA en cada petición.
 _USER_AGENTS = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
@@ -47,15 +58,22 @@ def build_search_params(search: Search) -> dict[str, str]:
         params["min_sale_price"] = _amount(search.min_price)
     if search.max_price is not None:
         params["max_sale_price"] = _amount(search.max_price)
-    if search.distance:
-        params["dist"] = str(search.distance)
+    if search.latitude is not None and search.longitude is not None:
+        params["latitude"] = str(search.latitude)
+        params["longitude"] = str(search.longitude)
+        params["distance_in_km"] = str(search.distance)
     return params
 
 
+def _image_url(raw: Mapping[str, Any]) -> str | None:
+    images = raw.get("images") or []
+    urls = images[0].get("urls", {}) if images and isinstance(images[0], dict) else {}
+    return urls.get("medium") or urls.get("big") or urls.get("small")
+
+
 def parse_listing(raw: Mapping[str, Any]) -> Listing | None:
+    """Anuncio de los resultados de búsqueda."""
     try:
-        images = raw.get("images") or []
-        urls = images[0].get("urls", {}) if images and isinstance(images[0], dict) else {}
         top = raw.get("is_top_profile")
         return Listing(
             id=str(raw["id"]),
@@ -64,10 +82,27 @@ def parse_listing(raw: Mapping[str, Any]) -> Listing | None:
             web_slug=str(raw["web_slug"]),
             user_id=str(raw["user_id"]) if raw.get("user_id") else None,
             is_top_profile=bool(top.get("flag")) if isinstance(top, dict) else bool(top),
-            image_url=urls.get("medium") or urls.get("big") or urls.get("small"),
+            image_url=_image_url(raw),
+            created_at=int(raw.get("created_at") or 0) // 1000,
         )
     except (KeyError, TypeError, ValueError, AttributeError):
         log.debug("Anuncio con formato inesperado descartado: %r", raw.get("id"))
+        return None
+
+
+def parse_detail(raw: Mapping[str, Any]) -> Listing | None:
+    """Ficha de un anuncio (/items/{id}): mismos datos con otra forma."""
+    try:
+        return Listing(
+            id=str(raw["id"]),
+            title=str(raw["title"]["original"]),
+            price=float(raw["price"]["cash"]["amount"]),
+            web_slug=str(raw["slug"]),
+            user_id=str(raw["user"]["id"]),
+            image_url=_image_url(raw),
+        )
+    except (KeyError, TypeError, ValueError, AttributeError):
+        log.warning("Ficha con formato inesperado: %r", raw.get("id"))
         return None
 
 
@@ -85,11 +120,13 @@ class WallapopClient:
         base_url: str = API_BASE,
         retries: int = 3,
         backoff: float = 2.0,
+        page_pause: float = 0.5,
     ) -> None:
         self._session = session
         self._base = base_url.rstrip("/")
         self._retries = retries
         self._backoff = backoff
+        self._page_pause = page_pause
         self._headers = {
             "Accept": "application/json, text/plain, */*",
             "Accept-Language": "es-ES,es;q=0.9",
@@ -101,7 +138,7 @@ class WallapopClient:
         }
 
     async def _get_json(self, path: str, params: Mapping[str, str] | None = None) -> Any:
-        """GET con reintentos ante 429/5xx/errores de red. Devuelve None si no hay datos."""
+        """GET con reintentos ante 429/5xx/errores de red. None si falla; ItemGone si es 404."""
         url = self._base + path
         for attempt in range(self._retries + 1):
             delay = self._backoff * 2**attempt
@@ -109,6 +146,8 @@ class WallapopClient:
                 async with self._session.get(url, params=params, headers=self._headers) as resp:
                     if resp.status == 200:
                         return await resp.json(content_type=None)
+                    if resp.status == 404:
+                        raise ItemGone(path)
                     if resp.status not in _RETRY_STATUS:
                         log.warning("Wallapop respondió %s en %s", resp.status, path)
                         return None
@@ -124,16 +163,45 @@ class WallapopClient:
         log.error("Wallapop no disponible tras %d intentos: %s", self._retries + 1, path)
         return None
 
-    async def search(self, search: Search) -> list[Listing] | None:
-        """Anuncios de la búsqueda, o None si la petición falló (para no confundir con 0 resultados)."""
-        data = await self._get_json("/api/v3/search", build_search_params(search))
+    async def search(self, search: Search, since: int = 0) -> tuple[list[Listing], bool]:
+        """Anuncios del más nuevo al más antiguo, página a página hasta cubrir desde `since` (epoch).
+
+        El segundo valor es False si alguna página falló: hay que repetir el mismo tramo.
+        """
+        found: list[Listing] = []
+        params = build_search_params(search)
+        for page in range(_MAX_PAGES):
+            if page:
+                await asyncio.sleep(self._page_pause)
+            try:
+                data = await self._get_json("/api/v3/search", params)
+                raw_items = data["data"]["section"]["payload"]["items"]
+                listings = [x for x in (parse_listing(r) for r in raw_items if isinstance(r, dict)) if x]
+            except (ItemGone, KeyError, TypeError):  # petición fallida (None) o la API cambió de formato
+                log.warning("Búsqueda id=%s: la página %d no trae resultados legibles", search.id, page + 1)
+                return found, False
+            found += listings
+            next_page = (data.get("meta") or {}).get("next_page")
+            # La API da `next_page` hasta en búsquedas vacías: el final es una página sin anuncios.
+            if not listings or not next_page or listings[-1].created_at < since - _INDEX_LAG:
+                return found, True
+            params = {"next_page": str(next_page)}
+        if since:
+            log.warning("Búsqueda id=%s demasiado amplia: puede haber anuncios sin revisar", search.id)
+        return found, True
+
+    async def item(self, item_id: str) -> Listing | None:
+        """Ficha actual de un anuncio, o None si la petición falló. Lanza ItemGone si ya no existe."""
+        data = await self._get_json(f"/api/v3/items/{item_id}")
         if not isinstance(data, dict):
             return None
-        raw_items = data.get("data", {}).get("section", {}).get("payload", {}).get("items", [])
-        return [x for x in (parse_listing(r) for r in raw_items if isinstance(r, dict)) if x]
+        if (data.get("sold") or {}).get("flag"):  # los vendidos siguen respondiendo 200 un tiempo
+            raise ItemGone(item_id)
+        return parse_detail(data)
 
-    async def reviews(self, user_id: str) -> list[dict[str, Any]] | None:
-        data = await self._get_json(f"/api/v3/users/{user_id}/reviews")
-        if isinstance(data, dict):  # por si la API envuelve la lista
-            data = data.get("reviews") or data.get("items")
-        return [r for r in data if isinstance(r, dict)] if isinstance(data, list) else None
+    async def seller_stats(self, user_id: str) -> dict[str, Any] | None:
+        try:
+            data = await self._get_json(f"/api/v3/users/{user_id}/stats")
+        except ItemGone:
+            return None
+        return data if isinstance(data, dict) else None

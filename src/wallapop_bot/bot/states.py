@@ -19,6 +19,11 @@ class AddSearch(StatesGroup):
     category = State()
 
 
+class SetZone(StatesGroup):
+    location = State()
+    radius = State()
+
+
 async def update_wizard(state: FSMContext, new_state: State, **data: Any) -> None:
     await state.set_state(new_state)
     await state.update_data(ts=time.time(), **data)

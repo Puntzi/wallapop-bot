@@ -23,10 +23,10 @@ LISTING = Listing(id="1", title="<b>PS5</b> & mandos", price=399.99, web_slug="p
 
 
 def test_alert_message_new_escapes_html() -> None:
-    text = alert_message(Alert(1, LISTING, SellerInfo(12, 95.4, True)))
+    text = alert_message(Alert(1, LISTING, SellerInfo(12, 95.4, True, sales=30)))
     assert text.startswith("🎯 <b>&lt;b&gt;PS5&lt;/b&gt; &amp; mandos</b>")
     assert "💰 399,99 €" in text
-    assert "95% (12 valoraciones) ⭐ 🌟" in text
+    assert "95% (12 valoraciones · 30 ventas) ⭐ 🌟" in text
     assert text.endswith("https://es.wallapop.com/item/ps5-1")
 
 
@@ -41,6 +41,7 @@ def test_search_line() -> None:
     s = Search(chat_id=1, keywords="bici", min_price=None, max_price=300, category_id="12579", id=4, active=False)
     assert search_line(s) == "<b>#4</b> bici (0 € - 300 € · 📂 ⚽ Deporte) ⏸️ <i>pausada</i>"
     assert "📱 Tecnología" in search_line(Search(chat_id=1, category_id="24200", id=5))
+    assert "📍 a 25 km" in search_line(Search(chat_id=1, keywords="tv", id=6, latitude=1, longitude=1, distance=25))
 
 
 def test_parse_add_args() -> None:
@@ -61,7 +62,7 @@ def test_callback_data_fits_telegram_limit() -> None:
     assert packed == "s:resume:2147483648" and len(packed.encode()) <= 64
     markup = searches([Search(chat_id=1, id=1), Search(chat_id=1, id=2, active=False)])
     data = [b.callback_data for row in markup.inline_keyboard for b in row]
-    assert data == ["s:pause:1", "s:del:1", "s:resume:2", "s:del:2", "m:main"]
+    assert data == ["s:pause:1", "s:zone:1", "s:del:1", "s:resume:2", "s:zone:2", "s:del:2", "m:main"]
 
 
 async def test_sweep_expired_fsm() -> None:
@@ -85,6 +86,11 @@ def test_settings_and_healthcheck(tmp_path: Path) -> None:
     assert Settings.from_env({}).db_path == Path("/data/db.sqlite")
     with pytest.raises(ValueError):
         Settings.from_env({"POLL_INTERVAL_SECONDS": "5"})
+    ids = Settings.from_env({"ALLOWED_USER_IDS": "12, 34", "ADMIN_CHAT_ID": "12"})
+    assert ids.allowed_users == {12, 34} and ids.admin_chat_id == 12
+    assert Settings.from_env({}).admin_chat_id is None
+    with pytest.raises(ValueError, match="ALLOWED_USER_IDS"):  # un error aquí no puede dejar el bot abierto
+        Settings.from_env({"ALLOWED_USER_IDS": "@pepe"})
 
     assert not is_healthy(settings)  # sin heartbeat
     hb.touch()
